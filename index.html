@@ -61,6 +61,20 @@ canvas{display:block;width:100%;height:auto;border-radius:10px;background:#23283
 #pad i{position:absolute;top:50%;transform:translateY(-50%);color:var(--dim);font-style:normal}
 #pad i.l{left:10px}#pad i.r{right:10px}
 #bombBtn{width:110px;height:110px;border-radius:50%;border:4px solid rgba(255,255,255,.35);font-size:44px;background:#ff4d6d;touch-action:none}
+/* phone held sideways: joystick on the left, board in the middle, bomb button on the right */
+@media (pointer:coarse) and (orientation:landscape){
+  body{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto 1fr;grid-template-areas:"hud hud hud" "bomb stage pad";align-items:center;justify-items:center;gap:4px 10px;padding:4px 12px}
+  #hud{grid-area:hud;max-width:none;padding:2px 12px;font-size:13px}
+  #hud button{font-size:13px;padding:0 8px}
+  #stage{grid-area:stage;max-width:min(100%,calc((100vh - 48px) * 1.1538))}
+  #touch{display:contents}
+  #pad{grid-area:pad;width:130px;height:130px}
+  #bombBtn{grid-area:bomb;width:96px;height:96px;font-size:38px}
+  #overlay{gap:6px;padding:8px}
+  #overlay h1{font-size:26px}
+  #overlay p{font-size:12px;line-height:1.35;max-width:none}
+  #overlay button{font-size:16px;padding:6px 26px}
+}
 </style>
 <div id="touch">
   <div id="pad"><i class="l">◀</i><i class="r">▶</i></div>
