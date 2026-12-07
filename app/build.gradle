@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.colorblast.game'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.colorblast.game'
+        minSdk 21
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
+        versionName "1." + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+    // Fixed key kept in the repo so every build can be installed over the previous one.
+    signingConfigs {
+        debug {
+            storeFile file('colorblast.keystore')
+            storePassword 'colorblast'
+            keyAlias 'colorblast'
+            keyPassword 'colorblast'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
