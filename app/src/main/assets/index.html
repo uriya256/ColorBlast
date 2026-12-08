@@ -38,6 +38,9 @@ canvas{display:block;width:100%;height:auto;border-radius:10px;background:#23283
 #overlay p{margin:0;color:var(--dim);line-height:1.6;max-width:440px;font-size:15px}
 #overlay button{font:inherit;font-weight:800;font-size:20px;padding:10px 34px;border:0;border-radius:12px;background:var(--accent);color:#1a1300;cursor:pointer}
 #overlay.hide{display:none}
+#oBtns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#overlay #buyBtn{background:#3ddc84;color:#062713}
+#overlay #buyBtn[hidden]{display:none}
 </style>
 <div id="stage">
   <canvas id="c" width="720" height="624"></canvas>
@@ -48,9 +51,10 @@ canvas{display:block;width:100%;height:auto;border-radius:10px;background:#23283
     💣 עוד פצצה · 🔥 להבה ארוכה · 👟 מהירות<br>
     כל שלב שעוברים מוסיף חיים · ❤️ מתנת חיים נדירה פעם ב-6 שלבים<br>
     כל 5 שלבים מחכה אתגר מיוחד<br>
+    נפסלת? אפשר לקנות חיים בנקודות ולהמשיך מאותו שלב<br>
     מתנות שינוי דמות: 👻 רוח שעוברת דרך קוביות · 🛡️ אביר שסופג פגיעה אחת · 🔮 קוסם שהפיצוץ שלו חודר קוביות</p>
     <p id="oBest"></p>
-    <button id="startBtn">התחל</button>
+    <div id="oBtns"><button id="buyBtn" hidden></button><button id="startBtn">התחל</button></div>
   </div>
 </div>
 
@@ -155,6 +159,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&running&&!
 /* ---------- level ---------- */
 const key=(x,y)=>x+','+y;
 const MAX_LIVES=9;
+const BUY_START=1000,BUY_STEP=500;let buyCost=BUY_START; // price of a continue; rises with every purchase
 /* a special challenge every 5th level, a different one each time */
 const CHALLENGES=[
  {id:'dark',name:'חושך',hint:'רואים רק מה שקרוב אליך'},
@@ -204,7 +209,7 @@ function buildLevel(){
   hud();
 }
 function newGame(){
-  level=1;score=0;lives=3;
+  level=1;score=0;lives=3;buyCost=BUY_START;$('buyBtn').hidden=true;
   player={x:1,y:1,speed:3.6,maxBombs:1,range:1,alive:true,inv:2,deadT:0,face:1,walk:0,form:null,formT:0};
   buildLevel();running=true;paused=false;$('pause').textContent='⏸';overlay.classList.add('hide');
 }
@@ -220,8 +225,8 @@ const KEYMAP={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r',KeyW:'u',Ke
 addEventListener('keydown',e=>{
   const d=KEYMAP[e.code];
   if(d){e.preventDefault();if(!dirs.includes(d))dirs.push(d);}
-  else if(e.code==='Space'||e.code==='KeyX'){e.preventDefault();if(!e.repeat){if(running){if(!paused)placeBomb()}else if(!overlay.classList.contains('hide'))start();}}
-  else if(e.code==='Enter'&&!running)start();
+  else if(e.code==='Space'||e.code==='KeyX'){e.preventDefault();if(!e.repeat){if(running){if(!paused)placeBomb()}else if(!overlay.classList.contains('hide')){if(!$('buyBtn').hidden)buyLife();else start();}}}
+  else if(e.code==='Enter'&&!running){if(!$('buyBtn').hidden)buyLife();else start();}
   else if(e.code==='KeyP')togglePause();
 });
 addEventListener('keyup',e=>{const d=KEYMAP[e.code];if(d){const i=dirs.indexOf(d);if(i>=0)dirs.splice(i,1);}});
@@ -407,10 +412,22 @@ function gameOver(){
   if(score>best){best=score;try{localStorage.setItem('colorblast-best',best)}catch(e){}}
   showBest();
   $('oTitle').textContent='המשחק נגמר';
-  $('oText').innerHTML='הגעת לשלב '+level+' עם '+score+' נקודות.';
-  $('startBtn').textContent='שחק שוב';
+  const can=score>=buyCost;
+  $('oText').innerHTML='הגעת לשלב '+level+' עם '+score+' נקודות.<br>'+(can
+    ?'אפשר לקנות חיים ב-'+buyCost+' נקודות ולהמשיך משלב '+level+'.'
+    :'כדי לקנות חיים ולהמשיך צריך '+buyCost+' נקודות (חסרות '+(buyCost-score)+').');
+  $('buyBtn').hidden=!can;$('buyBtn').textContent='❤️ קנה חיים והמשך';
+  $('startBtn').textContent='משחק חדש';
   overlay.classList.remove('hide');
 }
+function buyLife(){
+  if(running||score<buyCost)return;
+  initAudio();score-=buyCost;buyCost+=BUY_STEP;lives=1;player.form=null;
+  $('buyBtn').hidden=true;
+  buildLevel();running=true;paused=false;$('pause').textContent='⏸';overlay.classList.add('hide');
+  beep(660,.1,'triangle',.1);setTimeout(()=>beep(990,.2,'triangle',.1),100);
+}
+$('buyBtn').onclick=buyLife;
 
 /* ---------- drawing ---------- */
 function rr(x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r);}
