@@ -47,6 +47,7 @@ canvas{display:block;width:100%;height:auto;border-radius:10px;background:#23283
     מקלדת: חיצים או WASD לתנועה, רווח להנחת פצצה.<br>
     💣 עוד פצצה · 🔥 להבה ארוכה · 👟 מהירות<br>
     כל שלב שעוברים מוסיף חיים · ❤️ מתנת חיים נדירה פעם ב-6 שלבים<br>
+    כל 5 שלבים מחכה אתגר מיוחד<br>
     מתנות שינוי דמות: 👻 רוח שעוברת דרך קוביות · 🛡️ אביר שסופג פגיעה אחת · 🔮 קוסם שהפיצוץ שלו חודר קוביות</p>
     <p id="oBest"></p>
     <button id="startBtn">התחל</button>
@@ -154,6 +155,15 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&running&&!
 /* ---------- level ---------- */
 const key=(x,y)=>x+','+y;
 const MAX_LIVES=9;
+/* a special challenge every 5th level, a different one each time */
+const CHALLENGES=[
+ {id:'dark',name:'חושך',hint:'רואים רק מה שקרוב אליך'},
+ {id:'time',name:'מרוץ נגד הזמן',hint:'90 שניות לסיים את השלב'},
+ {id:'swarm',name:'נחיל',hint:'הרבה יצורים מהירים'},
+ {id:'fuse',name:'פתיל קצר',hint:'הפצצות מתפוצצות מהר'}
+];
+let challenge=null,levelTimer=0,darkCv=null;
+const isCh=id=>!!challenge&&challenge.id===id;
 const FORMS=['ghost','armor','mage'],FORM_ICON={ghost:'👻',armor:'🛡️',mage:'🔮'};
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 try{best=+localStorage.getItem('colorblast-best')||0}catch(e){}
@@ -163,6 +173,7 @@ $('pause').onclick=togglePause;
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function buildLevel(){
   theme=THEMES[(level-1)%THEMES.length];mStep=0;mNext=0;document.body.style.background=theme.bg;
+  challenge=level%5===0?CHALLENGES[(level/5-1)%CHALLENGES.length]:null;levelTimer=90;
   grid=[];hidden=new Map();items=[];bombs=[];flames=[];parts=[];enemies=[];exit=null;
   for(let y=0;y<H;y++){grid.push([]);for(let x=0;x<W;x++){
     let v=0;
@@ -174,10 +185,10 @@ function buildLevel(){
   const spots=[];
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(grid[y][x]!==1&&x+y>=9)spots.push([x,y]);
   shuffle(spots);
-  const n=Math.min(2+level,10);
+  const n=isCh('swarm')?Math.min(spots.length,14):Math.min(2+level,10);
   for(let i=0;i<n;i++){
     const [x,y]=spots[i];grid[y][x]=0;
-    const fast=level>=2&&i%3===2;
+    const fast=isCh('swarm')||(level>=2&&i%3===2);
     enemies.push({x,y,tx:x,ty:y,px:x,py:y,dx:0,dy:0,speed:fast?2.6+level*.08:1.5+level*.08,fast,ph:Math.random()*6});
   }
   // hidden things
@@ -189,7 +200,7 @@ function buildLevel(){
   loot.forEach((t,i)=>{if(softs[i])hidden.set(key(softs[i][0],softs[i][1]),t)});
   if(!softs.length)exit={x:W-2,y:H-2};
   player.x=1;player.y=1;player.alive=true;player.inv=2.5;player.deadT=0;
-  banner=1.6;
+  banner=challenge?3.2:1.6;
   hud();
 }
 function newGame(){
@@ -259,7 +270,7 @@ function placeBomb(){
   if(!player.alive)return;
   const x=Math.round(player.x),y=Math.round(player.y);
   if(bombAt(x,y)||bombs.length>=player.maxBombs)return;
-  bombs.push({x,y,t:2.4,color:COLORS[colorIdx%COLORS.length],range:player.range,pierce:player.form==='mage'});
+  bombs.push({x,y,t:isCh('fuse')?1.1:2.4,color:COLORS[colorIdx%COLORS.length],range:player.range,pierce:player.form==='mage'});
   colorIdx++;beep(260,.08,'square',.06);hud();
 }
 function burst(x,y,color,n){
@@ -318,6 +329,10 @@ function update(dt){
   // player
   if(player.alive){
     if(player.inv>0)player.inv-=dt;
+    if(isCh('time')){
+      levelTimer-=dt;
+      if(levelTimer<=0){player.form=null;player.inv=0;killPlayer();levelTimer=60;} // out of time costs a life
+    }
     if(player.form){
       player.formT-=dt;
       if(player.formT<=0){
@@ -384,7 +399,7 @@ function update(dt){
   // particles
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.94;p.vy*=.94;if(p.t<=0)parts.splice(i,1);}
   $('hScore').textContent=score;
-  $('hForm').textContent=player.form?FORM_ICON[player.form]+(isFinite(player.formT)?' '+Math.ceil(player.formT):''):'';
+  $('hForm').textContent=(isCh('time')?'⏱ '+Math.max(0,Math.ceil(levelTimer))+' ':'')+(player.form?FORM_ICON[player.form]+(isFinite(player.formT)?' '+Math.ceil(player.formT):''):'');
   if(shake>0)shake-=dt;
 }
 function gameOver(){
@@ -566,6 +581,19 @@ function drawPlayer(){
   if(form==='armor'){g.strokeStyle='rgba(200,225,255,.8)';g.lineWidth=2.5;g.beginPath();g.arc(px,py+2+bob,21+Math.sin(time*5),0,7);g.stroke();}
   g.restore();
 }
+function drawDark(){
+  if(!darkCv){darkCv=document.createElement('canvas');darkCv.width=cv.width;darkCv.height=cv.height;}
+  const d=darkCv.getContext('2d');
+  d.globalCompositeOperation='source-over';d.clearRect(0,0,cv.width,cv.height);
+  d.fillStyle='rgba(4,5,12,.97)';d.fillRect(0,0,cv.width,cv.height);
+  d.globalCompositeOperation='destination-out';
+  const hole=(x,y,r)=>{const gr=d.createRadialGradient(x,y,r*.35,x,y,r);gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(1,'rgba(0,0,0,0)');d.fillStyle=gr;d.beginPath();d.arc(x,y,r,0,7);d.fill();};
+  hole(player.x*T+T/2,player.y*T+T/2,T*3.3);
+  for(const f of flames)hole(f.x*T+T/2,f.y*T+T/2,T*1.7);
+  for(const b of bombs)hole(b.x*T+T/2,b.y*T+T/2,T*1.2);
+  if(exit&&!enemies.length)hole(exit.x*T+T/2,exit.y*T+T/2,T*1.4);
+  g.drawImage(darkCv,0,0);
+}
 function draw(){
   g.save();if(shake>0&&!calm)g.translate((Math.random()-.5)*shake*30,(Math.random()-.5)*shake*30);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)drawTile(x,y);
@@ -575,11 +603,18 @@ function draw(){
   for(const p of parts){g.globalAlpha=Math.min(1,p.t*2);g.fillStyle=p.color;g.fillRect(p.x*T-3,p.y*T-3,6,6);}
   g.globalAlpha=1;
   g.restore();
+  if(isCh('dark')&&running)drawDark();
   if(paused){g.fillStyle='rgba(10,12,22,.7)';g.fillRect(0,0,cv.width,cv.height);g.fillStyle='#fff';g.font='800 44px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText('הפסקה',cv.width/2,cv.height/2);}
   if(banner>0&&running){
-    g.globalAlpha=Math.min(1,banner*1.5);g.fillStyle='rgba(10,12,22,.75)';g.fillRect(0,cv.height/2-44,cv.width,88);
-    g.fillStyle='#ffb703';g.font='800 44px system-ui';g.textAlign='center';g.textBaseline='middle';
-    g.direction='rtl';g.fillText('שלב '+level+' · '+theme.name,cv.width/2,cv.height/2);g.globalAlpha=1;
+    const hh=challenge?150:88,cy=cv.height/2;
+    g.globalAlpha=Math.min(1,banner*1.5);g.fillStyle='rgba(10,12,22,.82)';g.fillRect(0,cy-hh/2,cv.width,hh);
+    g.textAlign='center';g.textBaseline='middle';g.direction='rtl';
+    g.fillStyle='#ffb703';g.font='800 44px system-ui';g.fillText('שלב '+level+' · '+theme.name,cv.width/2,challenge?cy-38:cy);
+    if(challenge){
+      g.fillStyle='#ff4d6d';g.font='800 30px system-ui';g.fillText('אתגר: '+challenge.name,cv.width/2,cy+10);
+      g.fillStyle='#eef0ff';g.font='600 20px system-ui';g.fillText(challenge.hint,cv.width/2,cy+46);
+    }
+    g.globalAlpha=1;
   }
 }
 let last=0;
