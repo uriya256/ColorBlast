@@ -46,6 +46,7 @@ canvas{display:block;width:100%;height:auto;border-radius:10px;background:#23283
     <p id="oText">פוצצו את הקוביות, חסלו את כל היצורים ומצאו את הדלת הנסתרת.<br>
     מקלדת: חיצים או WASD לתנועה, רווח להנחת פצצה.<br>
     💣 עוד פצצה · 🔥 להבה ארוכה · 👟 מהירות<br>
+    כל שלב שעוברים מוסיף חיים · ❤️ מתנת חיים נדירה פעם ב-6 שלבים<br>
     מתנות שינוי דמות: 👻 רוח שעוברת דרך קוביות · 🛡️ אביר שסופג פגיעה אחת · 🔮 קוסם שהפיצוץ שלו חודר קוביות</p>
     <p id="oBest"></p>
     <button id="startBtn">התחל</button>
@@ -152,6 +153,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&running&&!
 
 /* ---------- level ---------- */
 const key=(x,y)=>x+','+y;
+const MAX_LIVES=9;
 const FORMS=['ghost','armor','mage'],FORM_ICON={ghost:'👻',armor:'🛡️',mage:'🔮'};
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 try{best=+localStorage.getItem('colorblast-best')||0}catch(e){}
@@ -183,6 +185,7 @@ function buildLevel(){
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(grid[y][x]===2)softs.push([x,y]);
   shuffle(softs);
   const loot=['exit','bomb','bomb','fire','fire','speed',FORMS[Math.floor(Math.random()*FORMS.length)]];
+  if(level%6===0)loot.push('life'); // rare heart, once every 6 levels
   loot.forEach((t,i)=>{if(softs[i])hidden.set(key(softs[i][0],softs[i][1]),t)});
   if(!softs.length)exit={x:W-2,y:H-2};
   player.x=1;player.y=1;player.alive=true;player.inv=2.5;player.deadT=0;
@@ -337,11 +340,13 @@ function update(dt){
         if(it.type==='bomb')player.maxBombs=Math.min(8,player.maxBombs+1);
         else if(it.type==='fire')player.range=Math.min(8,player.range+1);
         else if(it.type==='speed')player.speed=Math.min(6,player.speed+.6);
+        else if(it.type==='life'){lives=Math.min(MAX_LIVES,lives+1);burst(cx,cy,'#ff4d6d',18);beep(660,.12,'triangle',.1);setTimeout(()=>beep(1320,.25,'triangle',.1),110);}
         else{player.form=it.type;player.formT=it.type==='armor'?Infinity:15;burst(cx,cy,'#ffffff',18);beep(440,.1,'triangle',.1);setTimeout(()=>beep(660,.1,'triangle',.1),90);setTimeout(()=>beep(990,.2,'triangle',.1),180);}
-        items.splice(i,1);score+=50;if(FORMS.indexOf(it.type)<0)beep(700,.1,'triangle',.1,500);hud();
+        items.splice(i,1);score+=50;if(FORMS.indexOf(it.type)<0&&it.type!=='life')beep(700,.1,'triangle',.1,500);hud();
       }}
     if(exit&&!enemies.length&&Math.abs(player.x-exit.x)<.3&&Math.abs(player.y-exit.y)<.3){
-      score+=500;level++;beep(520,.12,'triangle',.1);setTimeout(()=>beep(780,.2,'triangle',.1),120);
+      score+=500;level++;lives=Math.min(MAX_LIVES,lives+1); // one more life for every level cleared
+      beep(520,.12,'triangle',.1);setTimeout(()=>beep(780,.2,'triangle',.1),120);
       buildLevel();return;
     }
   }else{
@@ -447,13 +452,13 @@ function drawExit(){
 }
 function drawItem(it){
   const px=it.x*T+T/2,py=it.y*T+T/2+Math.sin(time*4+it.x)*2;
-  const gift=FORMS.indexOf(it.type)>=0;
+  const gift=FORMS.indexOf(it.type)>=0||it.type==='life';
   g.save();if(gift){g.shadowColor='#fff';g.shadowBlur=10+Math.sin(time*6)*6;}
-  g.fillStyle={bomb:'#3a66ff',fire:'#ff5a36',speed:'#27c08a',ghost:'#6f7bb5',armor:'#8a93a8',mage:'#8b4dff'}[it.type];
+  g.fillStyle={bomb:'#3a66ff',fire:'#ff5a36',speed:'#27c08a',ghost:'#6f7bb5',armor:'#8a93a8',mage:'#8b4dff',life:'#fff0f3'}[it.type];
   rr(px-17,py-17,34,34,9);g.fill();
   g.restore();g.strokeStyle=gift?'#ffe28a':'#fff';g.lineWidth=gift?3:2;rr(px-17,py-17,34,34,9);g.stroke();
   g.font='22px system-ui';g.textAlign='center';g.textBaseline='middle';
-  g.fillText({bomb:'💣',fire:'🔥',speed:'👟',...FORM_ICON}[it.type],px,py+1);
+  g.fillText({bomb:'💣',fire:'🔥',speed:'👟',life:'❤️',...FORM_ICON}[it.type],px,py+1);
 }
 function drawBomb(b){
   const px=b.x*T+T/2,py=b.y*T+T/2,s=1+Math.sin(time*(b.t<.8?22:10))*.08,r=16*s;
