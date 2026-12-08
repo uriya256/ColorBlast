@@ -50,8 +50,8 @@ canvas{display:block;width:100%;height:auto;border-radius:10px;background:#23283
     מקלדת: חיצים או WASD לתנועה, רווח להנחת פצצה.<br>
     💣 עוד פצצה · 🔥 להבה ארוכה · 👟 מהירות<br>
     כל שלב שעוברים מוסיף חיים · ❤️ מתנת חיים נדירה פעם ב-6 שלבים<br>
-    כל 5 שלבים מחכה אתגר מיוחד<br>
-    נפסלת? אפשר לקנות חיים בנקודות ולהמשיך מאותו שלב<br>
+    🍬 סוכריות צמודות באותו צבע מתפוצצות יחד ונותנות קומבו<br>
+    כל 5 שלבים אתגר מיוחד · נפסלת? אפשר לקנות חיים בנקודות ולהמשיך<br>
     מתנות שינוי דמות: 👻 רוח שעוברת דרך קוביות · 🛡️ אביר שסופג פגיעה אחת · 🔮 קוסם שהפיצוץ שלו חודר קוביות</p>
     <p id="oBest"></p>
     <div id="oBtns"><button id="buyBtn" hidden></button><button id="startBtn">התחל</button></div>
@@ -159,6 +159,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&running&&!
 /* ---------- level ---------- */
 const key=(x,y)=>x+','+y;
 const MAX_LIVES=9;
+/* candy blocks: touching candies of one colour all pop together */
+const CANDY=['#ff4d6d','#3ddc84','#4cc9f0','#ffb703'];
+let candy=[],pops=[],floats=[];const queued=new Set();
 const BUY_START=1000,BUY_STEP=500;let buyCost=BUY_START; // price of a continue; rises with every purchase
 /* a special challenge every 5th level, a different one each time */
 const CHALLENGES=[
@@ -196,6 +199,9 @@ function buildLevel(){
     const fast=isCh('swarm')||(level>=2&&i%3===2);
     enemies.push({x,y,tx:x,ty:y,px:x,py:y,dx:0,dy:0,speed:fast?2.6+level*.08:1.5+level*.08,fast,ph:Math.random()*6});
   }
+  // about half of the blocks are candies
+  candy=grid.map(row=>row.map(v=>v===2&&Math.random()<.55?Math.floor(Math.random()*CANDY.length):-1));
+  pops=[];floats=[];queued.clear();
   // hidden things
   const softs=[];
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(grid[y][x]===2)softs.push([x,y]);
@@ -282,8 +288,27 @@ function burst(x,y,color,n){
   for(let i=0;i<n;i++){const a=Math.random()*6.28,s=1+Math.random()*4;
     parts.push({x:x+.5,y:y+.5,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:.5+Math.random()*.4,color});}
 }
-function destroyBlock(x,y,color){
-  grid[y][x]=0;score+=10;burst(x,y,color,10);burst(x,y,theme.soft[0],6);
+function destroyBlock(x,y,color,fromPop){
+  const c=candy[y][x];candy[y][x]=-1;
+  if(c>=0&&!fromPop){ // collect the whole touching group of this colour
+    const group=[],seen=new Set([key(x,y)]),todo=[[x,y,0]];
+    while(todo.length){
+      const [cx,cy,d]=todo.shift();
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx=cx+dx,ny=cy+dy,k=key(nx,ny);
+        if(seen.has(k)||queued.has(k)||grid[ny][nx]!==2||candy[ny][nx]!==c)continue;
+        seen.add(k);queued.add(k);group.push([nx,ny,d+1]);todo.push([nx,ny,d+1]);
+      }
+    }
+    for(const [gx,gy,d] of group)pops.push({x:gx,y:gy,t:d*.09,color:CANDY[c]});
+    if(group.length){
+      const n=group.length+1,bonus=n*20;score+=bonus;
+      floats.push({x:x+.5,y:y+.3,text:'קומבו ×'+n+'  +'+bonus,t:1.4,color:CANDY[c]});
+      beep(520,.08,'triangle',.09);setTimeout(()=>beep(780,.08,'triangle',.09),80);setTimeout(()=>beep(1040,.16,'triangle',.09),160);
+    }
+  }
+  if(c>=0)color=CANDY[c];
+  grid[y][x]=0;score+=10;burst(x,y,color,10);burst(x,y,c>=0?'#ffffff':theme.soft[0],6);
   const h=hidden.get(key(x,y));
   if(h){hidden.delete(key(x,y));if(h==='exit')exit={x,y};else items.push({x,y,type:h});}
 }
@@ -401,6 +426,10 @@ function update(dt){
     else{e.x+=Math.sign(rx)*step;e.y+=Math.sign(ry)*step;}
     if(player.alive&&Math.abs(e.x-player.x)<.62&&Math.abs(e.y-player.y)<.62)killPlayer();
   }
+  // candies waiting to pop, one ring after another
+  for(let i=pops.length-1;i>=0;i--){const p=pops[i];p.t-=dt;
+    if(p.t<=0){pops.splice(i,1);queued.delete(key(p.x,p.y));if(grid[p.y][p.x]===2){destroyBlock(p.x,p.y,p.color,true);beep(600+Math.random()*300,.05,'triangle',.05);}}}
+  for(let i=floats.length-1;i>=0;i--){const f=floats[i];f.t-=dt;f.y-=dt*.5;if(f.t<=0)floats.splice(i,1);}
   // particles
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.94;p.vy*=.94;if(p.t<=0)parts.splice(i,1);}
   $('hScore').textContent=score;
@@ -463,6 +492,19 @@ function drawTile(x,y){
     g.fillStyle='rgba(180,200,255,.5)';g.fillRect(px+40-a,py+42-b,2,2);
   }else if(th.deco==='sprinkles'){
     g.fillStyle=COLORS[h%COLORS.length];g.save();g.translate(px+10+a,py+10+b);g.rotate(h%6);g.fillRect(-4,-1.5,8,3);g.restore();
+  }
+  if(v===2&&candy[y][x]>=0){
+    const c=candy[y][x],col=CANDY[c],cx=px+T/2,cy=py+T/2;
+    g.fillStyle=col;rr(px+3,py+3,T-6,T-6,13);g.fill();
+    g.fillStyle='rgba(0,0,0,.18)';rr(px+3,py+T-15,T-6,12,[0,0,13,13]);g.fill();
+    g.fillStyle='rgba(255,255,255,.5)';rr(px+8,py+7,T-22,8,5);g.fill();
+    g.fillStyle='rgba(255,255,255,.9)';g.beginPath(); // a shape per colour, so colour is not the only cue
+    if(c===0)g.arc(cx,cy+3,7,0,7);
+    else if(c===1){g.moveTo(cx,cy-6);g.lineTo(cx+9,cy+3);g.lineTo(cx,cy+12);g.lineTo(cx-9,cy+3);}
+    else if(c===2){g.moveTo(cx,cy-6);g.lineTo(cx+9,cy+10);g.lineTo(cx-9,cy+10);}
+    else g.rect(cx-7,cy-4,14,14);
+    g.fill();
+    return;
   }
   if(v===2){
     g.fillStyle=th.soft[0];rr(px+2,py+2,T-4,T-4,6);g.fill();
@@ -618,6 +660,8 @@ function draw(){
   items.forEach(drawItem);bombs.forEach(drawBomb);flames.forEach(drawFlame);
   enemies.forEach(drawEnemy);drawPlayer();
   for(const p of parts){g.globalAlpha=Math.min(1,p.t*2);g.fillStyle=p.color;g.fillRect(p.x*T-3,p.y*T-3,6,6);}
+  g.textAlign='center';g.textBaseline='middle';g.direction='rtl';g.font='800 22px system-ui';g.lineWidth=5;g.lineJoin='round';
+  for(const f of floats){g.globalAlpha=Math.min(1,f.t*2);const fx=Math.max(90,Math.min(cv.width-90,f.x*T));g.strokeStyle='#12141f';g.strokeText(f.text,fx,f.y*T);g.fillStyle=f.color;g.fillText(f.text,fx,f.y*T);}
   g.globalAlpha=1;
   g.restore();
   if(isCh('dark')&&running)drawDark();
